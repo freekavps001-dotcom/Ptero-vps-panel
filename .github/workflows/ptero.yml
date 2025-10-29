@@ -9,44 +9,49 @@ jobs:
     timeout-minutes: 350
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+    - name: Checkout
+      uses: actions/checkout@v4
 
-      - name: Install dependencies
-        run: |
-          sudo apt update --fix-missing -y
-          sudo apt update -y
-          sudo apt install -y docker.io curl wget unzip
-          sudo systemctl start docker
-          sudo systemctl enable docker
+    - name: Install dependencies
+      run: |
+        sudo apt update --fix-missing -y
+        sudo apt install -y curl wget unzip apt-transport-https ca-certificates gnupg lsb-release
+        curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /usr/share/keyrings/docker.gpg
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list
+        sudo apt update -y
+        sudo apt install -y docker-ce docker-ce-cli containerd.io
+        sudo systemctl enable docker
+        sudo systemctl start docker
 
-      - name: Install Ngrok
-        run: |
-          curl -s https://bin.equinox.io/c/bNyj1mQYV4c/ngrok-stable-linux-amd64.zip -o ngrok.zip
-          unzip ngrok.zip
-          sudo mv ngrok /usr/local/bin/ngrok
-          ngrok config add-authtoken ${{ secrets.NGROK_AUTH_TOKEN }}
+    - name: Install Ngrok
+      run: |
+        curl -s https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-stable-linux-amd64.zip -o ngrok.zip
+        unzip ngrok.zip
+        sudo mv ngrok /usr/local/bin/ngrok
+        ngrok config add-authtoken ${{ secrets.NGROK_AUTH_TOKEN }}
 
-      - name: Start temporary Ubuntu VPS
-        run: |
-          docker run -d --name ubuntu-vps --privileged -p 80:80 ubuntu:latest sleep infinity
+    - name: Start temporary Ubuntu VPS
+      run: |
+        docker run -d --name ubuntu-vps --privileged -p 80:80 ubuntu:22.04 sleep infinity
 
-      - name: Install Pterodactyl Panel
-        run: |
-          docker exec -i ubuntu-vps bash <<'EOF'
-          apt update -y
-          apt install -y curl wget zip unzip tar sudo git nginx mariadb-server php php-cli php-fpm php-mysql composer
-          systemctl start mariadb
-          systemctl start nginx
-          cd /var/www
-          curl -Lo panel.tar.gz https://github.com/pterodactyl/panel/releases/latest/download/panel.tar.gz
-          mkdir -p /var/www/pterodactyl
-          tar -xzvf panel.tar.gz -C /var/www/pterodactyl --strip-components=1
-          cd /var/www/pterodactyl
-          composer install --no-dev --optimize-autoloader
-          chmod -R 755 storage/* bootstrap/cache
-          echo "✅ Pterodactyl Installed Successfully!"
-          EOF
+    - name: Install Pterodactyl Panel
+      run: |
+        docker exec -i ubuntu-vps bash <<'EOF'
+        apt update -y
+        apt install -y curl wget zip unzip tar sudo git nginx mariadb-server php php-cli php-fpm php-mysql composer
+        systemctl enable nginx
+        systemctl start nginx
+        systemctl enable mariadb
+        systemctl start mariadb
+        cd /var/www
+        curl -Lo panel.tar.gz https://github.com/pterodactyl/panel/releases/latest/download/panel.tar.gz
+        mkdir -p /var/www/pterodactyl
+        tar -xzvf panel.tar.gz -C /var/www/pterodactyl --strip-components=1
+        cd /var/www/pterodactyl
+        composer install --no-dev --optimize-autoloader
+        chmod -R 755 storage/* bootstrap/cache
+        echo "✅ Pterodactyl Installed Successfully!"
+        EOF
 
-      - name: Start Ngrok Tunnel
-        run: ngrok http 80
+    - name: Start Ngrok Tunnel
+      run: ngrok http 80
