@@ -1,0 +1,52 @@
+name: Pterodactyl Panel VPS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt update -y
+          sudo apt install -y docker.io curl wget unzip
+          sudo systemctl start docker
+          sudo systemctl enable docker
+
+      - name: Install Ngrok
+        run: |
+          curl -s https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-stable-linux-amd64.zip -o ngrok.zip
+          unzip ngrok.zip
+          sudo mv ngrok /usr/local/bin/ngrok
+          ngrok config add-authtoken ${{ secrets.NGROK_AUTH_TOKEN }}
+
+      - name: Start temporary Ubuntu VPS
+        run: |
+          docker run -d --name ubuntu-vps --privileged -p 80:80 -p 443:443 ubuntu:20.04 sleep infinity
+
+      - name: Install Pterodactyl Panel
+        run: |
+          docker exec -i ubuntu-vps bash <<'EOF'
+          apt update -y
+          apt install -y curl wget zip unzip tar sudo git
+          apt install -y nginx mariadb-server php php-cli php-fpm php-mysql php-gd php-mbstring php-bcmath php-xml composer
+          systemctl start mariadb
+          systemctl start nginx
+          cd /var/www
+          curl -Lo panel.tar.gz https://github.com/pterodactyl/panel/releases/latest/download/panel.tar.gz
+          mkdir -p /var/www/pterodactyl
+          tar -xzvf panel.tar.gz -C /var/www/pterodactyl --strip-components=1
+          cd /var/www/pterodactyl
+          composer install --no-dev --optimize-autoloader
+          chmod -R 755 storage/* bootstrap/cache
+          echo "Pterodactyl Installed!"
+          EOF
+
+      - name: Start Ngrok Tunnel
+        run: ngrok http 80
